@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FOR-JI Super App - Citarum</title>
+    
+    <!-- Library Eksternal -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Firebase SDK Legacy (Untuk kompatibilitas HTML tunggal) -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
+        
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #f7f7f7; 
+            margin: 0;
+            padding: 0;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        @keyframes marquee { 
+            0% { transform: translateX(0); } 
+            100% { transform: translateX(-50%); } 
+        }
+        .animate-marquee { 
+            display: flex; 
+            width: 200%; 
+            animation: marquee 12s linear infinite; 
+        }
+
+        .shopee-orange { color: #ee4d2d; }
+        .shopee-bg { background-color: #ee4d2d; }
+        .active-tab { color: #ee4d2d; transform: scale(1.1); font-weight: 800; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- KONFIGURASI FIREBASE ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyCB4-xfT5jz_lJOCEyr-sVtykVootKRSJs",
+            authDomain: "for-ji-food-ojol.firebaseapp.com",
+            projectId: "for-ji-food-ojol",
+            storageBucket: "for-ji-food-ojol.firebasestorage.app",
+            messagingSenderId: "372398933872",
+            appId: "1:372398933872:web:8b912e0ede649ca78e71b5",
+            measurementId: "G-2L70XV56RR"
+        };
+
+        // Cek jika sudah diinisialisasi
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        const APP_ID = 'FOR_JI_CITARUM_ULTIMATE_V18';
+        const ADMIN_CODE = "for-ji260494";
+        const WA_TARGET = "6289528380469";
+
+        // Komponen Icon agar tidak crash
+        const Icon = ({ name, size = 24, className = "" }) => {
+            useEffect(() => {
+                if (window.lucide) window.lucide.createIcons();
+            }, [name]);
+            return <i data-lucide={name} style={{ width: size, height: size }} className={className}></i>;
+        };
+
+        function App() {
+            const [user, setUser] = useState(null);
+            const [role, setRole] = useState(null);
+            const [userName, setUserName] = useState('');
+            const [tab, setTab] = useState('home');
+            const [items, setItems] = useState([]);
+            const [chats, setChats] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [toast, setToast] = useState(null);
+
+            const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(null), 3000); };
+
+            // 1. Auth Logic
+            useEffect(() => {
+                const unsubAuth = auth.onAuthStateChanged((u) => {
+                    if (u) {
+                        setUser(u);
+                        setLoading(false);
+                    } else {
+                        auth.signInAnonymously();
+                    }
+                });
+                return () => unsubAuth();
+            }, []);
+
+            // 2. Database Sync
+            useEffect(() => {
+                if (!user) return;
+                
+                // Sinkron Barang
+                const unsubItems = db.collection('artifacts').doc(APP_ID).collection('public').doc('data').collection('items')
+                    .onSnapshot((snap) => {
+                        const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        setItems(data.sort((a,b) => (b.createdAt || 0) - (a.createdAt || 0)));
+                    });
+
+                // Sinkron Chat
+                const unsubChat = db.collection('artifacts').doc(APP_ID).collection('public').doc('data').collection('global-chat')
+                    .onSnapshot((snap) => {
+                        const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        setChats(data.sort((a,b) => (a.time || 0) - (b.time || 0)));
+                    });
+
+                return () => { unsubItems(); unsubChat(); };
+            }, [user]);
+
+            const handleLogin = (e) => {
+                e.preventDefault();
+                const n = e.target.username.value.trim();
+                const s = e.target.secret.value;
+                if (s === ADMIN_CODE) {
+                    setRole('admin'); setUserName("OWNER FOR-JI"); setTab('home');
+                    showToast("Owner Aktif!");
+                } else if (n) {
+                    setRole('customer'); setUserName(n); setTab('home');
+                    showToast("Bismillah, Selamat Datang!");
+                }
+            };
+
+            if (loading) return (
+                <div className="flex flex-col items-center justify-center min-h-screen bg-white">
+                    <div className="w-10 h-10 border-4 border-orange-100 border-t-[#ee4d2d] rounded-full animate-spin mb-4"></div>
+                    <p className="text-[#ee4d2d] font-bold text-xs animate-pulse uppercase tracking-widest">Menghubungkan Server...</p>
+                </div>
+            );
+
+            if (!role) return (
+                <div className="flex items-center justify-center min-h-screen bg-[#ee4d2d] p-6">
+                    <div className="bg-white p-10 rounded-[3rem] shadow-2xl w-full max-w-sm text-center animate-in zoom-in-95 duration-500">
+                        <div className="w-20 h-20 bg-orange-100 rounded-3xl mx-auto flex items-center justify-center mb-6">
+                            <Icon name="shopping-bag" size={40} className="text-[#ee4d2d]" />
+                        </div>
+                        <h1 className="text-6xl font-black italic text-[#ee4d2d] uppercase mb-10 tracking-tighter">FOR-JI</h1>
+                        <form onSubmit={handleLogin} className="space-y-6">
+                            <input name="username" placeholder="NAMA LENGKAP" className="w-full p-5 rounded-3xl bg-slate-50 border-none outline-none font-black text-center uppercase" required />
+                            <input name="secret" type="password" placeholder="KODE OWNER (OPSIONAL)" className="w-full p-5 rounded-3xl bg-slate-50 border-none outline-none font-bold text-center" />
+                            <button type="submit" className="w-full bg-[#ee4d2d] text-white font-black py-6 rounded-[2.5rem] shadow-xl uppercase italic border-b-[8px] border-orange-800/30">MASUK</button>
+                        </form>
+                    </div>
+                </div>
+            );
+
+            return (
+                <div className="max-w-md mx-auto min-h-screen bg-[#f5f5f5] flex flex-col relative shadow-2xl overflow-hidden border-x border-slate-200">
+                    {toast && (
+                        <div className="fixed top-10 left-1/2 -translate-x-1/2 z-[9999] bg-black text-white px-8 py-3 rounded-full text-[10px] font-black shadow-2xl animate-bounce">
+                            {toast}
+                        </div>
+                    )}
+
+                    {/* Header Shopee Premium */}
+                    <header className="bg-[#ee4d2d] text-white sticky top-0 z-[2000] shadow-md">
+                        <div className="p-4 flex justify-between items-center">
+                            <div className="bg-white/20 flex-1 mr-4 rounded-lg flex items-center px-3 py-1.5 gap-2 border border-white/10">
+                                <Icon name="search" size={16} />
+                                <span className="text-[10px] font-bold opacity-60">Cari di FOR-JI Citarum...</span>
+                            </div>
+                            <div className="flex items-center gap-3">
+                                <Icon name="bell" size={20} />
+                                <button onClick={() => setRole(null)} className="p-1.5 bg-white/20 rounded-full"><Icon name="log-out" size={16}/></button>
+                            </div>
+                        </div>
+                        
+                        {/* ANIMASI LOGO BERGERAK */}
+                        <div className="bg-[#d73211] py-1.5 overflow-hidden border-t border-white/5">
+                            <div className="animate-marquee whitespace-nowrap text-[9px] font-black uppercase tracking-widest flex gap-10">
+                                <span>FOR-JI FOOD • GO-JEK • PIJAT • CASH HALAL ✅</span>
+                                <span>FOR-JI FOOD • GO-JEK • PIJAT • CASH HALAL ✅</span>
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* Konten Utama */}
+                    <main className="flex-1 pb-24 overflow-y-auto no-scrollbar relative z-10 scroll-smooth">
+                        {tab === 'home' && <HomeView setTab={setTab} items={items} />}
+                        {tab === 'market' && <MarketView items={items} userName={userName} showToast={showToast} user={user} />}
+                        {tab === 'ai' && <AIView userName={userName} />}
+                        {tab === 'chat' && <ChatView userName={userName} chats={chats} user={user} />}
+                        {tab === 'saya' && <ProfileView userName={userName} role={role} items={items} showToast={showToast} />}
+                    </main>
+
+                    {/* Navigasi Bawah */}
+                    <nav className="fixed bottom-0 w-full max-w-md bg-white border-t border-slate-100 flex justify-around items-center py-4 z-[2000] shadow-[0_-5px_15px_rgba(0,0,0,0.05)] rounded-t-3xl">
+                        <NavBtn act={tab==='home'} icon="home" label="Beranda" onClick={()=>setTab('home')} />
+                        <NavBtn act={tab==='market'} icon="layout-grid" label="Pasar" onClick={()=>setTab('market')} />
+                        <NavBtn act={tab==='ai'} icon="bot" label="AI Hub" onClick={()=>setTab('ai')} />
+                        <NavBtn act={tab==='chat'} icon="message-circle" label="Chat" onClick={()=>setTab('chat')} />
+                        <NavBtn act={tab==='saya'} icon="user" label="Saya" onClick={()=>setTab('saya')} />
+                    </nav>
+                </div>
+            );
+        }
+
+        function NavBtn({ act, icon, label, onClick }) {
+            return (
+                <button onClick={onClick} className={`flex flex-col items-center gap-1 flex-1 transition-all ${act ? 'text-[#ee4d2d] scale-110' : 'text-slate-400'}`}>
+                    <Icon name={icon} size={22} className={act ? "stroke-[3px]" : ""} />
+                    <span className={`text-[8px] font-black uppercase ${act ? '' : 'opacity-60'}`}>{label}</span>
+                </button>
+            );
+        }
+
+        function HomeView({ setTab, items }) {
+            return (
+                <div className="p-4 space-y-6 animate-in fade-in">
+                    <div className="bg-[#ee4d2d] p-8 rounded-3xl text-white shadow-xl relative overflow-hidden h-48 flex flex-col justify-center border-b-[10px] border-black/10">
+                        <h2 className="text-3xl font-black italic uppercase leading-none text-center">(FOR-JI CITARUM PASAR HALAL)</h2>
+                        <p className="text-[10px] font-black mt-3 text-center opacity-80 uppercase tracking-widest leading-none underline underline-offset-4 decoration-white/20">Akses Global Real-time</p>
+                        <Icon name="shopping-bag" size={180} className="absolute -right-10 -bottom-10 opacity-10 rotate-12" />
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-2 text-center px-1">
+                        <CategoryItem icon="utensils" label="Food" onClick={()=>setTab('market')} c="text-red-500 bg-red-50" />
+                        <CategoryItem icon="bike" label="Go-Jek" onClick={()=>setTab('market')} c="text-blue-500 bg-blue-50" />
+                        <CategoryItem icon="zap" label="Pijat" onClick={()=>setTab('market')} c="text-green-500 bg-green-50" />
+                        <CategoryItem icon="truck" label="Paket" onClick={()=>setTab('market')} c="text-orange-600 bg-orange-50" />
+                    </div>
+
+                    <h3 className="font-black italic uppercase text-base border-l-4 border-[#ee4d2d] pl-3 ml-1">Terbaru di Pasar</h3>
+                    <div className="grid grid-cols-2 gap-4 pb-10">
+                        {items.slice(0, 4).map(item => (
+                            <div key={item.id} className="bg-white rounded-2xl shadow-sm overflow-hidden border border-slate-100 flex flex-col active:scale-95 transition-all">
+                                <div className="aspect-square bg-slate-50 relative overflow-hidden">
+                                    {item.image ? <img src={item.image} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-slate-200 font-black italic">FOR-JI</div>}
+                                    <div className="absolute top-2 left-2 bg-[#ee4d2d] text-white text-[7px] px-2 py-0.5 rounded-full font-black uppercase">LIVE</div>
+                                </div>
+                                <div className="p-3 text-center flex-1">
+                                    <h4 className="text-[10px] font-bold uppercase truncate mb-1 text-slate-700">{item.name}</h4>
+                                    <p className="text-[#ee4d2d] font-black text-sm mb-3">Rp{item.price?.toLocaleString()}</p>
+                                    <button onClick={() => window.open(`https://wa.me/${WA_TARGET}?text=Bismillah, saya mau pesan *${item.name}*`, '_blank')}
+                                        className="w-full bg-green-500 text-white py-2 rounded-xl text-[9px] font-black uppercase shadow-lg shadow-green-50">BELI</button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+
+        function CategoryItem({ icon, label, onClick, c }) {
+            return (
+                <div onClick={onClick} className="flex flex-col items-center gap-2 active:scale-90 transition-transform cursor-pointer">
+                    <div className={`w-14 h-14 rounded-2xl shadow-sm flex items-center justify-center border-2 border-white ${c}`}>
+                        <Icon name={icon} size={28} />
+                    </div>
+                    <span className="text-[9px] font-black text-slate-500 uppercase">{label}</span>
+                </div>
+            );
+        }
+
+        function MarketView({ items, userName, showToast, user }) {
+            const [show, setShow] = useState(false);
+            const [img, setImg] = useState(null);
+            const [up, setUp] = useState(false);
+
+            const handleFile = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = (ev) => {
+                    const im = new Image();
+                    im.src = ev.target.result;
+                    im.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        canvas.width = 300; canvas.height = 300;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(im, 0, 0, 300, 300);
+                        setImg(canvas.toDataURL('image/jpeg', 0.15));
+                        showToast("FOTO OK!");
+                    };
+                };
+            };
+
+            const handlePost = async (e) => {
+                e.preventDefault();
+                if (up || !user) return;
+                const n = e.target.n.value;
+                const p = e.target.p.value;
+                if (!n || !p) return;
+                setUp(true);
+                try {
+                    await db.collection('artifacts').doc(APP_ID).collection('public').doc('data').collection('items').add({
+                        name: n.toUpperCase(), price: parseInt(p), seller: userName, image: img || "", createdAt: Date.now()
+                    });
+                    setShow(false); setImg(null); showToast("IKLAN TERBIT!");
+                } catch (err) { showToast("Gagal!"); }
+                finally { setUp(false); }
+            };
+
+            return (
+                <div className="p-4 space-y-4 pb-20">
+                    <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between">
+                         <div>
+                            <p className="text-[11px] font-black uppercase leading-none">Pasar Online</p>
+                            <p className="text-[7px] font-bold text-slate-400 mt-1 uppercase tracking-widest">Sinkronisasi Global</p>
+                         </div>
+                         <button onClick={() => setShow(true)} className="bg-[#ee4d2d] text-white px-5 py-2 rounded-xl text-[10px] font-black uppercase shadow-lg active:scale-95 transition-all">+ JUAL</button>
+                    </div>
+
+                    {show && (
+                        <div className="fixed inset-0 z-[8000] bg-black/90 p-6 flex items-center justify-center animate-in fade-in backdrop-blur-sm">
+                            <form onSubmit={handlePost} className="bg-white w-full max-w-sm rounded-[2.5rem] p-8 space-y-5 relative shadow-2xl border-t-[15px] border-[#ee4d2d]">
+                                {up && <div className="absolute inset-0 bg-white/95 z-50 flex flex-col items-center justify-center animate-pulse"><Icon name="loader-2" size={40} className="animate-spin text-[#ee4d2d] mb-4"/><h3 className="text-xl font-black italic">MENYIMPAN...</h3></div>}
+                                <button type="button" onClick={()=>setShow(false)} className="absolute top-6 right-6 text-slate-300"><Icon name="x" size={28}/></button>
+                                <h3 className="text-2xl font-black italic text-[#ee4d2d] uppercase text-center border-b pb-4">Input Jualan</h3>
+                                <input name="n" placeholder="NAMA BARANG" className="w-full p-4 rounded-2xl bg-slate-50 border-none font-bold text-center uppercase shadow-inner outline-none" required />
+                                <input name="p" type="number" placeholder="HARGA (RP)" className="w-full p-4 rounded-2xl bg-slate-50 border-none font-bold text-center shadow-inner outline-none" required />
+                                <div className="relative border-4 border-dashed border-orange-200 rounded-[2.5rem] aspect-video flex flex-col items-center justify-center bg-slate-50 overflow-hidden group">
+                                    {img ? <img src={img} className="w-full h-full object-cover" /> : <><Icon name="camera" size={40} className="text-orange-200" /><span className="text-[9px] font-black text-orange-200 uppercase mt-2 italic">Klik Pilih Foto</span></>}
+                                    <input type="file" onChange={handleFile} accept="image/*" className="absolute inset-0 opacity-0 cursor-pointer" />
+                                </div>
+                                <button type="submit" disabled={up} className="w-full bg-[#ee4d2d] text-white py-4 rounded-2xl font-black shadow-xl uppercase italic">TERBITKAN</button>
+                            </form>
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-4 pb-20 px-1">
+                        {items.map(item => (
+                            <div key={item.id} className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden flex flex-col active:scale-95 transition-all">
+                                <div className="aspect-square bg-slate-50 relative overflow-hidden">
+                                    {item.image ? <img src={item.image} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-slate-100 font-black italic text-xs leading-none">FOR-JI</div>}
+                                    <div className="absolute top-2 left-2 bg-orange-600 text-white text-[7px] px-2 py-0.5 rounded-full font-black italic uppercase">PRODUK</div>
+                                </div>
+                                <div className="p-4 text-center flex-1">
+                                    <h4 className="text-[10px] font-bold uppercase text-slate-800 truncate mb-1 leading-none">{item.name}</h4>
+                                    <p className="text-[#ee4d2d] font-black text-base mb-4 italic leading-none">Rp{item.price?.toLocaleString()}</p>
+                                    <button onClick={() => window.open(`https://wa.me/${WA_TARGET}?text=Bismillah, saya mau pesan *${item.name}* (Rp ${item.price?.toLocaleString()})`, '_blank')}
+                                        className="w-full bg-green-500 text-white py-2 rounded-xl flex items-center justify-center shadow-md active:scale-90 transition-all">
+                                        <Icon name="message-circle" size={20} />
+                                    </button>
+                                    <p className="mt-3 text-[7px] font-black text-slate-300 uppercase italic">Oleh: {item.seller}</p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+
+        function AIView({ userName }) {
+            const [chat, setChat] = useState([{ r: 'ai', t: `Bismillah ${userName}! Saya FOR-JI Intel. Mau tanya info apa hari ini?` }]);
+            const [inp, setInp] = useState('');
+            const [isT, setIsT] = useState(false);
+            const endRef = useRef();
+
+            const handleAsk = async (e) => {
+                e.preventDefault(); if(!inp.trim() || isT) return;
+                const q = inp; setInp(''); setChat(p => [...p, {r:'u', t:q}]); setIsT(true);
+                try {
+                    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${""}`, {
+                        method: 'POST', headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ contents: [{ parts: [{ text: q }] }], systemInstruction: { parts: [{ text: "Jawab ramah dan arahkan ke WA +6289528380469." }] } })
+                    });
+                    const data = await res.json();
+                    setChat(p => [...p, {r:'ai', t: data.candidates[0].content.parts[0].text}]);
+                } catch { setChat(p => [...p, {r:'ai', t: "Maaf, server AI sibuk."}]); }
+                finally { setIsT(false); }
+            };
+
+            useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [chat]);
+
+            return (
+                <div className="flex flex-col h-[75vh] p-6 animate-in fade-in">
+                    <div className="bg-white p-5 rounded-3xl shadow-sm flex items-center gap-4 mb-4 border border-orange-50 sticky top-0 z-50">
+                        <div className="bg-[#ee4d2d] p-3 rounded-xl text-white shadow-xl animate-bounce"><Icon name="bot" size={28}/></div>
+                        <div><h3 className="font-black italic uppercase text-lg leading-none">FOR-JI AI</h3><p className="text-[8px] font-black text-green-500 uppercase tracking-widest mt-1">Asisten Online</p></div>
+                    </div>
+                    <div className="flex-1 overflow-y-auto space-y-4 px-2 no-scrollbar">
+                        {chat.map((c,i) => (
+                            <div key={i} className={`flex ${c.r==='u' ? 'justify-end' : 'justify-start'}`}>
+                                <div className={`max-w-[85%] p-4 rounded-[1.5rem] text-xs font-bold leading-relaxed shadow-sm ${c.r==='u' ? 'bg-[#ee4d2d] text-white rounded-tr-none' : 'bg-white text-slate-800 rounded-tl-none border border-slate-100'}`}>
+                                    {c.t}
+                                </div>
+                            </div>
+                        ))}
+                        <div ref={endRef} />
+                    </div>
+                    <form onSubmit={handleAsk} className="mt-4 flex gap-3 p-2 bg-white rounded-2xl shadow-2xl border border-slate-100">
+                        <input value={inp} onChange={e=>setInp(e.target.value)} placeholder="Tanya AI Hub..." className="flex-1 p-3 rounded-xl bg-slate-50 outline-none text-xs font-black" />
+                        <button type="submit" className="bg-[#ee4d2d] text-white p-3 rounded-xl active:scale-90 transition-transform shadow-md"><Icon name="send" size={20}/></button>
+                    </form>
+                </div>
+            );
+        }
+
+        function ChatView({ chats, userName, user }) {
+            const [txt, setTxt] = useState('');
+            const endRef = useRef();
+
+            useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [chats]);
+
+            const handleSend = async (e) => {
+                e.preventDefault(); if (!txt.trim() || !user) return;
+                await db.collection('artifacts').doc(APP_ID).collection('public').doc('data').collection('global-chat').add({ 
+                    u: userName, t: txt, time: Date.now() 
+                });
+                setTxt('');
+            };
+
+            return (
+                <div className="flex flex-col h-[75vh] p-6 animate-in fade-in">
+                    <div className="bg-white p-5 rounded-3xl shadow-sm mb-4 flex items-center gap-4 border border-slate-50">
+                        <div className="w-3 h-3 bg-green-500 rounded-full animate-ping shadow-[0_0_10px_#4ade80]"></div>
+                        <h3 className="font-black italic uppercase text-base text-slate-800 leading-none">Diskusi Jaringan</h3>
+                    </div>
+                    <div className="flex-1 overflow-y-auto space-y-4 no-scrollbar px-2">
+                        {chats.map(c => (
+                            <div key={c.id} className={`flex flex-col ${c.u === userName ? 'items-end' : 'items-start'}`}>
+                                <span className="text-[7px] font-black text-slate-400 uppercase mx-2 mb-1 italic leading-none">{c.u}</span>
+                                <div className={`max-w-[85%] p-4 rounded-2xl text-[11px] font-bold shadow-sm ${c.u === userName ? 'bg-[#ee4d2d] text-white rounded-tr-none' : 'bg-white text-slate-800 rounded-tl-none border border-slate-100'}`}>
+                                    {c.t}
+                                </div>
+                            </div>
+                        ))}
+                        <div ref={endRef} />
+                    </div>
+                    <form onSubmit={handleSend} className="mt-4 flex gap-3 bg-white p-2 rounded-3xl shadow-2xl border border-slate-100">
+                        <input value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="Tulis pesan..." className="flex-1 p-4 rounded-2xl bg-slate-50 outline-none text-xs font-black shadow-inner" />
+                        <button type="submit" className="bg-[#ee4d2d] text-white p-4 rounded-2xl active:scale-90 shadow-md"><Icon name="send" size={20}/></button>
+                    </form>
+                </div>
+            );
+        }
+
+        function ProfileView({ userName, role, items, showToast }) {
+            const deleteItem = async (id) => {
+                if(window.confirm("Hapus produk permanen?")) {
+                    try {
+                        await db.collection('artifacts').doc(APP_ID).collection('public').doc('data').collection('items').doc(id).delete();
+                        showToast("DATA TELAH DIHAPUS!");
+                    } catch (err) { showToast("Gagal!"); }
+                }
+            };
+
+            return (
+                <div className="p-10 flex flex-col items-center animate-in slide-in-from-bottom pb-40 text-center relative z-10">
+                    <div className="w-44 h-44 bg-[#ee4d2d] rounded-[3.5rem] flex items-center justify-center text-white shadow-xl ring-[15px] ring-white mb-8 border-4 border-orange-50 relative group transition-transform hover:scale-105 duration-500 shadow-orange-100">
+                        <Icon name="user" size={90} />
+                        <div className="absolute -right-3 -bottom-3 bg-green-500 p-4 rounded-full border-[8px] border-white shadow-xl animate-bounce">
+                           <Icon name="badge-check" size={36} className="text-white" />
+                        </div>
+                    </div>
+                    <h2 className="text-5xl font-black italic text-slate-900 uppercase tracking-tighter leading-none px-6 mb-4">{userName}</h2>
+                    <div className="bg-orange-50 px-8 py-3 rounded-full border-2 border-orange-200">
+                         <p className="text-[12px] font-black text-orange-600 uppercase tracking-[0.4em] italic leading-none">Member Platinum</p>
+                    </div>
+
+                    <div className="w-full mt-20 space-y-10 text-left px-2">
+                        <div className="bg-slate-900 p-12 rounded-[3.5rem] text-white shadow-2xl relative overflow-hidden border-b-[20px] border-[#ee4d2d] group">
+                           <p className="text-[10px] font-black uppercase opacity-40 mb-10 tracking-widest leading-none font-sans">STATUS JARINGAN</p>
+                           <div className="flex items-center gap-8 mb-10">
+                              <Icon name="shield-check" size={56} className="text-orange-500 animate-pulse" />
+                              <div>
+                                 <span className="text-3xl font-black uppercase italic tracking-tighter leading-none">Online & Aman</span>
+                                 <p className="text-[10px] font-bold text-slate-400 mt-3 uppercase tracking-widest leading-none italic">GLOBAL HUB CITARUM</p>
+                              </div>
+                           </div>
+                           <p className="text-sm font-medium opacity-60 leading-relaxed italic border-l-8 border-[#ee4d2d] pl-6 py-4 font-sans">Akses prioritas penuh ke seluruh layanan: Food, Go-Jek, Jual Beli, dan Pijat.</p>
+                           <Icon name="smartphone" size={250} className="absolute -right-16 -bottom-16 opacity-10 rotate-12" />
+                        </div>
+
+                        {role === 'admin' && (
+                           <div className="space-y-10 pt-10 px-2">
+                              <h4 className="font-black text-4xl uppercase italic text-slate-900 tracking-tighter border-l-[25px] border-red-500 pl-8 py-2 leading-none uppercase tracking-tighter italic">Owner Dashboard</h4>
+                              <div className="grid gap-6">
+                                 {items.map(item => (
+                                    <div key={item.id} className="bg-white p-6 rounded-[3.5rem] border-2 border-slate-100 flex items-center justify-between shadow-lg active:scale-95 transition-all group hover:border-red-100">
+                                       <div className="flex items-center gap-6 min-w-0">
+                                          <div className="w-16 h-16 rounded-2xl overflow-hidden border-2 border-slate-50 shrink-0 bg-slate-50 flex items-center justify-center">
+                                             {item.image ? <img src={item.image} className="w-full h-full object-cover" /> : <Icon name="package" size={30} className="text-slate-200" />}
+                                          </div>
+                                          <div className="min-w-0">
+                                             <p className="font-black uppercase italic truncate tracking-tighter text-slate-800 text-xl leading-none mb-2 leading-none">{item.name}</p>
+                                             <p className="text-xs font-bold text-slate-400 uppercase tracking-widest leading-none italic">Seller: {item.seller}</p>
+                                          </div>
+                                       </div>
+                                       <button onClick={() => deleteItem(item.id)} className="p-6 bg-red-50 text-red-500 rounded-3xl active:scale-90 shadow-sm border-2 border-red-100 hover:bg-red-500 hover:text-white transition-all">
+                                         <Icon name="trash-2" size={28}/>
+                                       </button>
+                                    </div>
+                                 ))}
+                              </div>
+                           </div>
+                        )}
+                    </div>
+                    <p className="mt-32 text-[10px] font-black text-slate-200 uppercase tracking-[0.8em] italic leading-none opacity-50 font-sans">FOR-JI GLOBAL HUB • v18.0 FINAL PRODUCTION</p>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
+
